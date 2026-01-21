@@ -1,0 +1,117 @@
+{
+    "physics": {
+        "drag": 1,
+        "angularDrag": 1,
+        "subSteps": 4,
+        "stiffness": 300,
+        "tetherDamping": 20,
+        "hingeFriction": 5
+    },
+    "stabilization": {
+        "minHookMass": 0.5,
+        "emergencyDampFactor": 5,
+        "hingeFrictionScale": 50,
+        "brakingPower": 800,
+        "alignmentSpringStiffness": 5000,
+        "alignmentSpringDamping": 200,
+        "sideSlipDamping": 2
+    },
+    "ship": {
+        "thrustImpulse": 15,
+        "torqueImpulse": 0.8,
+        "precisionMultiplier": 0.05,
+        "rearAnchorOffset": -20,
+        "imbalanceMultiplier": 0,
+        "mass": 1,
+        "radius": 15,
+        "lightDrain": 0,
+        "lightRecharge": 15
+    },
+    "asteroid": {
+        "spawnRadius": 5000,
+        "innerSpawnRadius": 2500,
+        "pruneRadius": 6000,
+        "baseDensity": 150,
+        "layers": [
+            {
+                "id": 0,
+                "density": 2,
+                "size": 0.5,
+                "pool": 23,
+                "zPos": -20
+            },
+            {
+                "id": 1,
+                "density": 1,
+                "size": 1,
+                "pool": 23,
+                "zPos": 0
+            },
+            {
+                "id": 2,
+                "density": 0.5,
+                "size": 2,
+                "pool": 23,
+                "zPos": 80
+            }
+        ],
+        "collisionDamping": 0.2,
+        "rotationalFriction": 0.5
+    },
+    "storm": {
+        "chancePerTick": 0.0001,
+        "warningDuration": 60,
+        "stormDuration": 120,
+        "l0SizeMult": 3,
+        "l1SizeMult": 0.5,
+        "l2SizeMult": 4
+    },
+    "docking": {
+        "maxVelocity": 30,
+        "angleTolerance": 0.5,
+        "topOffset": 25
+    },
+    "payload": {
+        "firstLinkLength": 200,
+        "chainLinkLength": 20,
+        "hookMass": 0.5,
+        "baseMass": 1,
+        "pruneRadius": 7000
+    },
+    "capture": {
+        "maxSpeed": 50
+    },
+    "rendering": {
+        "lightIntensity": 100000,
+        "lightDecay": 2,
+        "lightZ": 12,
+        "bloomIntensity": 1.5,
+        "bloomThreshold": 0.1,
+        "bloomRadius": 0.4,
+        "heightStrength": 0.4,
+        "sphereStrength": 0.6,
+        "shadowCutoff": 0,
+        "shadowSoftness": 0.1,
+        "virtualDist": 6,
+        "trailVelocityDependence": 1,
+        "trailDensityDependence": 0.5,
+        "trailScalar": 1,
+        "dustGlintStrength": 0.1,
+        "dustSizeScalar": 0.6,
+        "dustDensityScalar": 0.3,
+        "dustRadiusScalar": 2.9,
+        "spotLightIntensity": 200000,
+        "spotLightFOV": 15,
+        "spotLightRange": 2000
+    },
+    "sound": {
+        "docking": 0.4,
+        "ambient": 0.2,
+        "master": 0.5,
+        "collision": 0.6,
+        "dust": 0.1,
+        "dustStochasticity": 0.5,
+        "thruster": 0.3,
+        "alarm": 0.4
+    }
+}
