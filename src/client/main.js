@@ -1,9 +1,11 @@
 import { GameRenderer } from './renderer.js';
+// Diegetic mining system initialized
 import { InputManager } from './input.js';
 import { SnapshotManager } from './snapshots.js';
 import { UIManager } from './ui.js';
 import { DevPanel } from './devPanel.js';
 import { AudioManager } from './audio.js';
+import { DiegeticManager } from './diegetic/DiegeticManager.js';
 
 class GameClient {
     constructor() {
@@ -24,6 +26,7 @@ class GameClient {
         this.isDestroyed = false;
         this.audioManager = new AudioManager(this.renderer.camera);
         this.renderer.setAudioManager(this.audioManager);
+        this.diegeticManager = new DiegeticManager(this.renderer);
         this.loop();
     }
 
@@ -114,7 +117,11 @@ class GameClient {
                 state.config = this.devPanel.currentConfig;
             }
 
-            this.renderer.render(state, this.playerId);
+            if (this.diegeticManager) {
+                this.diegeticManager.render(state, this.playerId, dt);
+            } else {
+                this.renderer.render(state, this.playerId);
+            }
             if (this.uiManager && this.uiManager.update) {
                 this.uiManager.update(state, this.playerId);
             }

@@ -271,7 +271,7 @@ export class StochasticDustSystem {
 
                 // DUST COLLISION SOUND (stochastic skipping based on density)
                 const now = performance.now();
-                if (this.audioManager) {
+                if (this.audioManager && (config.sound?.master ?? 1.0) > 0.01) {
                     // Calculate skip probability: if density is high, we skip more often to avoid noise fatigue
                     const localDensity = this.getDensity(px, py); // px, py is collision point
 

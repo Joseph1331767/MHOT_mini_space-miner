@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { SoundBoardProxy } from './soundboard_proxy.js';
 
 export class AudioManager {
     constructor(camera) {
@@ -34,11 +35,24 @@ export class AudioManager {
         this.activeSounds = new Map(); // groupId -> THREE.Audio
         this.lastTriggerTime = new Map();
 
+        this.soundBoard = new SoundBoardProxy(this.listener.context);
+        if (this.soundBoard.output) {
+            this.soundBoard.output.connect(this.listener.getInput());
+        }
+
         this.loadAll();
     }
 
     updateConfig(config) {
         this.config = config.sound;
+
+        // Update SoundBoard volumes
+        if (this.soundBoard) {
+            this.soundBoard.setMasterVolume(this.config.master ?? 0.5);
+            this.soundBoard.setRadioVolume(this.config.radio ?? 0.5);
+            this.soundBoard.setScannerVolume(this.config.scanner ?? 0.7, true);
+        }
+
         // Optionally update any active looping sounds volume here if needed
         this.activeSounds.forEach((sound, category) => {
             const vol = (this.config.master ?? 1.0) * (this.config[category] ?? this.categories[category]?.defaultVolume ?? 1.0);
@@ -98,16 +112,21 @@ export class AudioManager {
         const buffer = this.sounds.get(file);
         if (!buffer) return null;
 
-        // 4. CREATION
-        const sound = new THREE.Audio(this.listener);
-        sound.setBuffer(buffer);
-        sound.setLoop(options.loop ?? false);
-
-        // 5. VOLUME & INTENSITY
+        // 4. VOLUME & INTENSITY
         const baseVol = this.config[catKey] ?? pool.defaultVolume;
         const masterVol = this.config.master ?? 1.0;
         const intensity = options.intensity ?? 1.0;
-        sound.setVolume(masterVol * baseVol * intensity);
+        const totalVol = masterVol * baseVol * intensity;
+
+        // HARD SILENCE GATE: If volume is 0 or very close to it, don't even create the node
+        // This prevents the "click" caused by starting a buffer source and muting it in the same frame
+        if (totalVol < 0.001) return null;
+
+        // 5. CREATION & PLAYBACK
+        const sound = new THREE.Audio(this.listener);
+        sound.setBuffer(buffer);
+        sound.setLoop(options.loop ?? false);
+        sound.setVolume(totalVol);
 
         // 6. PITCH VARIATION
         const pitchRange = options.pitchRange ?? 0.1; // 10% variation
@@ -139,5 +158,29 @@ export class AudioManager {
     // Specialized high-freq pulse
     playThruster() {
         this.trigger('thruster', { throttle: 100, pitchRange: 0.2 });
+    }
+
+    updateScannerState(active) {
+        if (active) {
+            if (!this.scannerActive) {
+                this.soundBoard.setSensitivity(1.0);
+                this.scannerActive = true;
+            }
+        } else if (this.scannerActive) {
+            this.soundBoard.setSensitivity(0.0);
+            this.soundBoard.stopAll();
+            this.scannerActive = false;
+        }
+    }
+
+    playAsteroidScan(composition, pan = 0, volume = 1.0) {
+        if (!this.initialized) return;
+        if (!composition) {
+            this.soundBoard.stopAll();
+            return;
+        }
+        this.soundBoard.setScannerPan(pan);
+        this.soundBoard.setScannerVolume(volume);
+        this.soundBoard.playComposition(composition);
     }
 }

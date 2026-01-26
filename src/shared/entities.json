@@ -112,6 +112,19 @@
         "dust": 0.1,
         "dustStochasticity": 0.5,
         "thruster": 0.3,
-        "alarm": 0.4
+        "alarm": 0.4,
+        "radio": 0.5,
+        "scanner": 0.7
+    },
+    "equipment": {
+        "scannerRange": 2000,
+        "scannerFOV": 45
+    },
+    "diegetic": {
+        "cameraDistance": 5.0,
+        "cameraHeight": 0.45,
+        "autoRotate": 0,
+        "autoRotateSpeed": 1.0,
+        "revealDistance": 2.22
     }
 }

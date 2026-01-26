@@ -10,7 +10,7 @@ export class GameRenderer {
     constructor(containerId) {
         this.container = document.getElementById(containerId);
         this.scene = new THREE.Scene();
-        this.scene.background = new THREE.Color(0x000000);
+        this.scene.background = new THREE.Color(0x000000); // Black space restored
 
         const aspect = window.innerWidth / window.innerHeight;
         const d = 1000;
@@ -18,14 +18,21 @@ export class GameRenderer {
         this.camera.position.z = 1000;
 
         this.renderer = new THREE.WebGLRenderer({
-            antialias: false,
-            powerPreference: "high-performance"
+            antialias: true, // Switched to true for better diegetic screen quality
+            powerPreference: "high-performance",
+            alpha: true
         });
         this.renderer.setSize(window.innerWidth, window.innerHeight);
         this.renderer.setPixelRatio(window.devicePixelRatio);
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-        this.container.appendChild(this.renderer.domElement);
+        if (this.container) {
+            this.container.appendChild(this.renderer.domElement);
+        }
+
+        // --- RTT SUPPORT ---
+        this.renderTarget = null;
+        this.isRTT = false;
 
         // --- SHADOW PROXIES ---
         // Shared InstancedMesh for Layer 1 shadows
@@ -192,6 +199,11 @@ export class GameRenderer {
         this.starBaseX = 0;
         this.starBaseY = 0;
         this.pingWaves = []; // Legacy ping waves (fallback)
+        this.lastScannedAsteroidId = null;
+        this.lastScanTime = 0;
+        this.scannerActiveUI = false;
+        this.lastGDown = false;
+        this.lastScannerActive = false;
 
         // --- TRACKER PING SYSTEM ---
         // High-fidelity shader-based ping and return signal system
@@ -218,6 +230,9 @@ export class GameRenderer {
 
         // Window Events for Zoom
         this.onKeydown = (e) => {
+            // Ignore 'C' if Ctrl is held (used for Diegetic Zoom)
+            if (e.ctrlKey) return;
+
             if (e.key.toLowerCase() === 'c') {
                 // Cycle: 0 (Mid) -> 1 (Far) -> 2 (Close) -> 0
                 this.zoomState = (this.zoomState + 1) % 3;
@@ -245,6 +260,7 @@ export class GameRenderer {
         this.dustSystem = new StochasticDustSystem(this.scene);
         this.input = null;
         this.audioManager = null;
+        this.audio = null; // Alias for scanner logic
         this.lastSpotVector = new THREE.Vector2(0, -1);
     }
 
@@ -254,6 +270,7 @@ export class GameRenderer {
 
     setAudioManager(audioManager) {
         this.audioManager = audioManager;
+        this.audio = audioManager; // Compatibility alias
         if (this.dustSystem) this.dustSystem.setAudioManager(audioManager);
     }
 
@@ -493,8 +510,13 @@ export class GameRenderer {
         this.composer.setSize(window.innerWidth, window.innerHeight);
     }
 
-    render(state, localPlayerId) {
+    render(state, localPlayerId, target = null, aspectOverride = null) {
         if (!state) return;
+
+        // Correctly handle target as object or boolean
+        this.renderTarget = (target instanceof THREE.WebGLRenderTarget) ? target : null;
+        this.isRTT = !!target;
+        this.aspectOverride = aspectOverride;
 
         // Initialize TrackerPingSystem on first render when camera is ready
         if (!this.trackerPingSystem) {
@@ -508,6 +530,27 @@ export class GameRenderer {
         }
 
         const dt = this.clock.getDelta();
+
+        // --- SCANNER UI LOGIC ---
+        if (this.audio && this.input) {
+            const inputState = this.input.getState();
+            const gDown = !!inputState.scanner;
+            if (gDown && !this.lastGDown) {
+                this.scannerActiveUI = !this.scannerActiveUI;
+                console.log(`[Scanner] UI Toggle: ${this.scannerActiveUI ? 'ENABLED' : 'DISABLED'}`);
+            }
+            this.lastGDown = gDown;
+        }
+
+        // Find local ship early for state tracking
+        const localShipData = state.ships.find(s => s.id === localPlayerId);
+        const scannerActive = !!(this.scannerActiveUI && localShipData && localShipData.light && localShipData.light.on);
+
+        if (this.audio && scannerActive !== this.lastScannerActive) {
+            console.log(`[Scanner] ${scannerActive ? 'ACTIVATED' : 'DEACTIVATED'}`);
+            this.audio.updateScannerState(scannerActive);
+            this.lastScannerActive = scannerActive;
+        }
 
         // --- HANDLE EVENTS ---
         if (state.events) {
@@ -587,10 +630,7 @@ export class GameRenderer {
 
                 // Update Starfield - layers follow camera, shader handles parallax offset
                 this.starLayers.forEach((layer, idx) => {
-                    // Physically move star layers to camera position
                     layer.position.set(this.camera.position.x, this.camera.position.y, layer.position.z);
-
-                    // Pass the camera position for parallax calculation in shader
                     layer.material.uniforms.uOffset.value.set(this.camera.position.x, this.camera.position.y);
                     layer.material.uniforms.uTime.value = performance.now() / 1000;
                 });
@@ -601,7 +641,6 @@ export class GameRenderer {
                 const active = input.forward || input.backward || input.left || input.right || input.rotLeft || input.rotRight;
                 mesh.material.map = active ? this.shipOnTex : this.shipOffTex;
 
-                // Burst spawning based on input changes or retrigger
                 if (!mesh.userData.lastRetrigger) mesh.userData.lastRetrigger = 0;
                 if (!mesh.userData.lastInput) mesh.userData.lastInput = {};
 
@@ -611,10 +650,8 @@ export class GameRenderer {
                     this.triggerThrusterPuffs(mesh, data, input, checkBurst);
                 }
 
-                // Trigger Ping on Space bar (only for local player)
                 if (data.id === localPlayerId) {
                     if (input.ping && !mesh.userData.lastPing) {
-                        // Use high-fidelity TrackerPingSystem
                         const isWarning = state.storm && state.storm.state === 'warning';
                         this.trackerPingSystem.setLocalPlayerId(localPlayerId);
                         this.trackerPingSystem.triggerPing(data.x, data.y, isWarning, data.id);
@@ -634,20 +671,15 @@ export class GameRenderer {
                 l.intensity = data.light ? (data.light.battery / 100) * (rCfg.lightIntensity || 3500000) : 0;
                 l.decay = rCfg.lightDecay || 2.0;
 
-                // Sync Spotlight (Native)
                 if (mesh.userData.spotLight) {
                     const sl = mesh.userData.spotLight;
                     sl.position.copy(l.position);
                     sl.visible = l.visible;
-
-                    // Direction Target
                     sl.target.position.set(
                         data.x + this.lastSpotVector.x * 500,
                         data.y + this.lastSpotVector.y * 500,
                         l.position.z
                     );
-
-                    // Configuration
                     const spotInt = rCfg.spotLightIntensity || 7000000;
                     sl.intensity = (data.light ? (data.light.battery / 100) : 0) * spotInt;
                     sl.distance = rCfg.spotLightRange || 4000;
@@ -656,8 +688,6 @@ export class GameRenderer {
                     sl.decay = rCfg.spotLightDecay || 2.0;
                 }
             }
-
-            // Ion Rim Logic Purged
         });
 
         // Update global rendering uniforms (Bloom, Volumetrics) once per frame
@@ -761,6 +791,72 @@ export class GameRenderer {
             // Spotlight Uniforms (Native)
             // No longer need manual uSpotActive/uSpotDir syncing
         });
+
+        // --- ASTEROID DETECTION LOGIC ---
+        if (scannerActive && localShipData && this.audio) {
+            const shipPos = new THREE.Vector2(localShipData.x, localShipData.y);
+            const scanDir = this.lastSpotVector;
+
+            const range = state.config?.equipment?.scannerRange ?? 2000;
+            const fov = (state.config?.equipment?.scannerFOV ?? 45) * Math.PI / 180;
+            const cosFOV = Math.cos(fov * 0.5);
+            const sinFOV = Math.sin(fov * 0.5);
+
+            let bestAst = null;
+            let minDist = range;
+            let bestPan = 0;
+            let bestVolume = 0;
+
+            state.asteroids.forEach(ast => {
+                const astPos = new THREE.Vector2(ast.x, ast.y);
+                const toAst = astPos.clone().sub(shipPos);
+                const dist = toAst.length();
+
+                if (dist < minDist) {
+                    const normToAst = toAst.normalize();
+                    const dot = normToAst.dot(scanDir);
+                    if (dot > cosFOV) {
+                        minDist = dist;
+                        bestAst = ast;
+
+                        // Calculate stereo pan (-1 to 1)
+                        const cross = scanDir.x * normToAst.y - scanDir.y * normToAst.x;
+                        bestPan = Math.max(-1, Math.min(1, -cross / sinFOV));
+
+                        // Angular-based volume (Fade to 0 at edges of FOV)
+                        // dot is 1.0 at center, cosFOV at edges
+                        const angularVol = Math.max(0, (dot - cosFOV) / (1.0 - cosFOV + 0.0001));
+
+                        // Total Volume = Distance Falloff * Angular Fade
+                        bestVolume = Math.max(0, 1.0 - (dist / range)) * angularVol;
+                    }
+                }
+            });
+
+            if (bestAst) {
+                const now = performance.now();
+                if (this.lastScannedAsteroidId !== bestAst.id || (now - (this.lastAsteroidScanTime || 0) > 1000)) {
+                    console.log(`[Scanner] Detected: ${bestAst.id}, Dist: ${minDist.toFixed(0)}, Vol: ${bestVolume.toFixed(2)}, Pan: ${bestPan.toFixed(2)}`);
+                    this.audio.playAsteroidScan(bestAst.composition, bestPan, bestVolume);
+                    this.lastScannedAsteroidId = bestAst.id;
+                    this.lastAsteroidScanTime = now;
+                }
+            } else {
+                // If no asteroid is in the cone, stop any active scan sound
+                if (this.lastScannedAsteroidId !== null) {
+                    this.audio.playAsteroidScan(null);
+                    this.lastScannedAsteroidId = null;
+                }
+            }
+            this.lastScannerActive = true; // Mark scanner as active this frame
+        } else {
+            // If scanner is inactive, ensure audio stops
+            if (this.audio && this.lastScannerActive) {
+                this.audio.playAsteroidScan(null);
+            }
+            this.lastScannedAsteroidId = null;
+            this.lastScannerActive = false;
+        }
 
         // Sync Checkpoints
         this.syncEntities(state.checkpoints, 'cp', (mesh, data) => {
@@ -924,11 +1020,53 @@ export class GameRenderer {
             }
         }
 
+        // Update Camera Frustum based on Aspect Ratio
+        const aspect = this.aspectOverride || (window.innerWidth / window.innerHeight);
+        const d = this.zoomCurrent || 1000;
+        this.camera.left = -d * aspect;
+        this.camera.right = d * aspect;
+        this.camera.top = d;
+        this.camera.bottom = -d;
+        this.camera.updateProjectionMatrix();
+
         // Finalize Shadow Proxies
         this.shadowProxyMesh.instanceMatrix.needsUpdate = true;
         this.shadowProxyMesh.count = this.shadowProxyCount;
 
-        this.composer.render();
+        // Final Render
+        if (this.isRTT && this.renderTarget) {
+            // Render with composer into internal buffers
+            this.composer.renderToScreen = false;
+            this.composer.render(dt);
+
+            // Manual Blit: Copy composer output to the diegetic screen's stable target
+            this.renderer.setRenderTarget(this.renderTarget);
+            this.renderer.clear();
+            // Using the composer's internal output texture
+            const outputTex = this.composer.outputBuffer.texture;
+            // Use a simple full-screen quad or direct copy if supported
+            // For stability across Three.js versions, we use the renderer's setRenderTarget + composer combination
+            this.renderer.render(this.scene, this.camera);
+            // NOTE: Actually, if we just want the post-processed result:
+            // We should ideally use a CopyPass, but we'll stick to composer.renderToScreen = true 
+            // while specifying the render target.
+            this.renderer.setRenderTarget(this.renderTarget);
+            this.composer.renderToScreen = true;
+            this.composer.render(dt);
+            this.renderer.setRenderTarget(null);
+        } else {
+            // Normal screen render
+            this.composer.renderToScreen = true;
+            this.composer.render(dt);
+        }
+    }
+
+    getTexture() {
+        // Support vanruesc/postprocessing internal buffer access
+        if (this.composer && this.composer.outputBuffer) {
+            return this.composer.outputBuffer.texture;
+        }
+        return null;
     }
 
     triggerThrusterPuffs(mesh, data, input, checkBurst) {
@@ -1294,14 +1432,19 @@ export class GameRenderer {
         window.removeEventListener('keydown', this.onKeydown);
         window.removeEventListener('wheel', this.onWheel);
 
-        this.entities.forEach((mesh, id) => {
-            if (mesh.userData.light) {
-                this.scene.remove(mesh.userData.light);
-                mesh.userData.light.dispose();
-            }
+        if (this.container && this.renderer && this.renderer.domElement.parentElement === this.container) {
+            this.container.removeChild(this.renderer.domElement);
+        }
+
+        if (this.renderer) this.renderer.dispose();
+        if (this.composer) this.composer.dispose();
+        if (this.dustSystem && this.dustSystem.destroy) this.dustSystem.destroy();
+        if (this.trackerPingSystem) this.trackerPingSystem.dispose();
+
+        this.entities.forEach((mesh) => {
+            if (mesh.userData.light) mesh.userData.light.dispose();
             if (mesh.userData.spotLight) {
                 this.scene.remove(mesh.userData.spotLight.target);
-                this.scene.remove(mesh.userData.spotLight);
                 mesh.userData.spotLight.dispose();
             }
             if (mesh.geometry) mesh.geometry.dispose();
@@ -1312,18 +1455,7 @@ export class GameRenderer {
                     mesh.material.dispose();
                 }
             }
-            this.scene.remove(mesh);
         });
         this.entities.clear();
-
-        if (this.renderer) {
-            this.renderer.dispose();
-            if (this.container && this.renderer.domElement) {
-                this.container.removeChild(this.renderer.domElement);
-            }
-        }
-        if (this.composer) this.composer.dispose();
-        if (this.dustSystem && this.dustSystem.destroy) this.dustSystem.destroy();
-        if (this.trackerPingSystem) this.trackerPingSystem.dispose();
     }
 }

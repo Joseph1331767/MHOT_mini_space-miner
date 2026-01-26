@@ -71,6 +71,7 @@ export class AsteroidComponent extends Component {
         this.rollAngle = 0;
         this.rollSpeed = 0;
         this.grappleCount = 0;
+        this.composition = null;
     }
 }
 

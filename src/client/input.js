@@ -4,13 +4,14 @@ export class InputManager {
             forward: false, backward: false, left: false, right: false,
             rotLeft: false, rotRight: false, light: false, shoot: false,
             ctrl: false, power: 0.5, retrigger: 0,
-            mousedown: false, mousePos: { x: 0, y: 0 }
+            mousedown: false, mousePos: { x: 0, y: 0 },
+            scanner: false
         };
 
         // THRUSTER-CENTRIC: W = rear thruster (backward action), S = front thruster (forward action)
         this.keyMap = {
             'w': 'backward', 's': 'forward', 'a': 'left', 'd': 'right',
-            'q': 'rotLeft', 'e': 'rotRight', 'f': 'light',
+            'q': 'rotLeft', 'e': 'rotRight', 'f': 'light', 'g': 'scanner',
             'z': 'dock', '1': 'shoot', '2': 'grapple', '3': 'tracker', 'x': 'winch',
             ' ': 'ping'
         };
@@ -44,7 +45,7 @@ export class InputManager {
     }
 
     destroy() {
-        window.removeEventListener('keydown', this.onKeydown);
+        window.removeEventListener('keydown', this.onKeydown, true);
         window.removeEventListener('keyup', this.onKeyup);
         window.removeEventListener('mousemove', this.onMousemove);
         window.removeEventListener('mousedown', this.onMousedown);
@@ -65,6 +66,11 @@ export class InputManager {
             return;
         }
 
+        // BLOCK 'C' FROM GAME IF CTRL IS HELD (Diegetic Zoom)
+        if (key === 'c' && (e.ctrlKey || this.input.ctrl)) {
+            return;
+        }
+
         if (key === ' ' || e.code === 'Space') {
             if (val) e.preventDefault(); // Prevent page scroll
             this.input.ping = val;
@@ -73,6 +79,8 @@ export class InputManager {
 
         const action = this.keyMap[key];
         if (action) {
+            // Prevent actions (like 'c' for cycle) if Ctrl is held (for zoom)
+            if (this.input.ctrl) return;
             this.input[action] = val;
         }
     }

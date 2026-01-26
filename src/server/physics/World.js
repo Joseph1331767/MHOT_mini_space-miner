@@ -68,6 +68,56 @@ export class PhysicsWorld {
         this.constraints = this.constraints.filter(c => c.entityA.id !== id && c.entityB.id !== id);
     }
 
+    // Deterministic PRNG based on a string seed
+    seedRandom(seed) {
+        let h = 0;
+        for (let i = 0; i < seed.length; i++) {
+            h = Math.imul(31, h) + seed.charCodeAt(i) | 0;
+        }
+        return function () {
+            h = Math.imul(48271, h) | 0;
+            return (h >>> 0) / 2147483647;
+        };
+    }
+
+    generateAsteroidComposition(entityId) {
+        const rng = this.seedRandom(entityId);
+        const composition = {};
+        const elements = ['Fe', 'Si', 'Ni', 'Mg', 'Al', 'O', 'S', 'Ca'];
+        const rareElements = ['Au', 'U', 'Pt', 'Ag', 'Cu', 'Tc'];
+
+        // Pick 2-4 common elements
+        const count = 2 + Math.floor(rng() * 3);
+        let totalWeight = 0;
+        const weights = [];
+
+        for (let i = 0; i < count; i++) {
+            const el = elements[Math.floor(rng() * elements.length)];
+            const weight = rng() * 50 + 10;
+            if (!composition[el]) {
+                weights.push({ el, weight });
+                totalWeight += weight;
+                composition[el] = 0;
+            }
+        }
+
+        // Potential rare element
+        if (rng() > 0.8) {
+            const el = rareElements[Math.floor(rng() * rareElements.length)];
+            const weight = rng() * 5 + 1;
+            weights.push({ el, weight });
+            totalWeight += weight;
+            composition[el] = 0;
+        }
+
+        // Normalize to 100%
+        weights.forEach(w => {
+            composition[w.el] = parseFloat((w.weight / totalWeight * 100).toFixed(1));
+        });
+
+        return composition;
+    }
+
     spawnInitialAsteroids() {
         const l = this.config.asteroid.layers.find(layer => layer.id === 1);
         if (!l) return;
@@ -93,6 +143,7 @@ export class PhysicsWorld {
             const astComp = new AsteroidComponent(l.id, k);
             astComp.rollSpeed = (0.2 + Math.random() * 0.8) * (Math.random() > 0.5 ? 1 : -1);
             astComp.rollAngle = Math.random() * Math.PI * 2;
+            astComp.composition = this.generateAsteroidComposition(ast.id);
             ast.addComponent(astComp);
 
             const phys = ast.getComponent('PhysicsComponent');
@@ -807,6 +858,7 @@ export class PhysicsWorld {
                 // Stochastic Roll: Random direction (-1 or 1) and random Magnitude (0.2 to 1.0)
                 astComp.rollSpeed = (0.2 + Math.random() * 0.8) * (Math.random() > 0.5 ? 1 : -1);
                 astComp.rollAngle = Math.random() * Math.PI * 2; // Random initial phase
+                astComp.composition = this.generateAsteroidComposition(ast.id);
                 ast.addComponent(astComp);
 
                 const phys = ast.getComponent('PhysicsComponent');
@@ -934,7 +986,8 @@ export class PhysicsWorld {
                     id: entity.id, x: transform.x, y: transform.y, r: physics.radius,
                     a: transform.angle, layer: asteroid.layer, k: asteroid.assetIndex,
                     zlusion: asteroid.zlusion || false,
-                    rollAngle: asteroid.rollAngle || 0
+                    rollAngle: asteroid.rollAngle || 0,
+                    composition: asteroid.composition
                 });
             } else if (checkpoint && transform && physics) {
                 state.checkpoints.push({

@@ -80,6 +80,8 @@ export class DevPanel {
                 group: "Audio Settings",
                 settings: [
                     { path: "sound.master", label: "Master Volume", min: 0, max: 1.0, step: 0.05, desc: "Global volume multiplier." },
+                    { path: "sound.radio", label: "Radio Vol", min: 0, max: 1.0, step: 0.05, desc: "Background radio chatter volume." },
+                    { path: "sound.scanner", label: "Scanner Vol", min: 0, max: 1.0, step: 0.05, desc: "Asteroid composition audio volume." },
                     { path: "sound.thruster", label: "Thruster Vol", min: 0, max: 1.0, step: 0.05, desc: "Volume for engine pulses." },
                     { path: "sound.docking", label: "Docking Vol", min: 0, max: 1.0, step: 0.05, desc: "Volume for successful attachments." },
                     { path: "sound.collision", label: "Collision Vol", min: 0, max: 1.0, step: 0.05, desc: "Volume for ship/asteroid impacts." },
@@ -95,6 +97,23 @@ export class DevPanel {
                     { path: "asteroid.spawnRadius", label: "Spawn Outer Radius", min: 1000, max: 15000, step: 100, desc: "How far away asteroids spawn." },
                     { path: "asteroid.innerSpawnRadius", label: "Spawn Inner Radius", min: 0, max: 5000, step: 100, desc: "Prevents asteroids popping in too close." },
                     { path: "asteroid.baseDensity", label: "Base Density", min: 10, max: 1000, step: 10, desc: "Target count at high distance." }
+                ]
+            },
+            {
+                group: "User Equipment",
+                settings: [
+                    { path: "equipment.scannerRange", label: "Scanner Range", min: 500, max: 10000, step: 100, desc: "Max distance for asteroid scanning." },
+                    { path: "equipment.scannerFOV", label: "Scanner FOV", min: 5, max: 120, step: 1, desc: "Total angle of the scan cone." }
+                ]
+            },
+            {
+                group: "Diegetic Settings",
+                settings: [
+                    { path: "diegetic.cameraDistance", label: "Cam Distance", min: 0.01, max: 5.0, step: 0.01, desc: "Z-offset of the diegetic camera." },
+                    { path: "diegetic.cameraHeight", label: "Cam Height", min: -1.0, max: 1.0, step: 0.01, desc: "Y-offset of the diegetic camera." },
+                    { path: "diegetic.revealDistance", label: "Reveal Dist", min: 0.01, max: 5.0, step: 0.01, desc: "Distance when zoomed out (Ctrl+C)." },
+                    { path: "diegetic.autoRotate", label: "Auto-Rotate", min: 0, max: 1, step: 1, desc: "Toggles 360 rotation of the device." },
+                    { path: "diegetic.autoRotateSpeed", label: "Rotate Speed", min: 0, max: 10, step: 0.1, desc: "Degrees per frame (simulated)." }
                 ]
             }
         ];
